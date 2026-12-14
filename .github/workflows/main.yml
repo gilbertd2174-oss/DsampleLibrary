@@ -1,0 +1,105 @@
+name: DsampleLibrary - Windows Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - '**/*.cpp'
+      - '**/*.h'
+      - '**/*.hpp'
+      - '**/*.c'
+      - '**/*.cmake'
+      - 'CMakeLists.txt'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (Standalone + VST3)
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSVC build environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        run: >-
+          cmake -S . -B build -A x64
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_SHARED_LIBS=OFF
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
+
+      - name: Build all targets
+        run: cmake --build build --config Release --parallel
+
+      - name: Stage standalone and VST3 outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'release-package'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $appDir = Join-Path $stage 'Standalone'
+          $pluginDir = Join-Path $stage 'VST3'
+          New-Item -ItemType Directory -Force -Path $appDir, $pluginDir | Out-Null
+
+          $executables = Get-ChildItem -Path 'build' -Recurse -File -Filter 'DsampleLibrary.exe' -ErrorAction SilentlyContinue
+          foreach ($file in $executables) {
+            Copy-Item $file.FullName $appDir -Force
+            $sidecar = Join-Path $file.DirectoryName 'DsampleLibrary_artefacts'
+            if (Test-Path $sidecar) {
+              Copy-Item (Join-Path $sidecar '*') $appDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+          $plugins = Get-ChildItem -Path 'build' -Recurse -Directory -Filter 'DsampleLibrary.vst3' -ErrorAction SilentlyContinue
+          foreach ($plugin in $plugins) {
+            Copy-Item $plugin.FullName $pluginDir -Recurse -Force
+          }
+
+          if (-not (Get-ChildItem $appDir -Recurse -File -ErrorAction SilentlyContinue)) {
+            Write-Warning 'No DsampleLibrary.exe was found. Confirm the CMake target/output name.'
+          }
+          if (-not (Get-ChildItem $pluginDir -Recurse -File -ErrorAction SilentlyContinue)) {
+            Write-Warning 'No DsampleLibrary.vst3 bundle was found. Confirm that the JUCE VST3 target is enabled.'
+          }
+
+          @'
+          DsampleLibrary Windows Release
+          Platform: Windows x64
+          Build: Release
+          Contents: Standalone application and VST3 plugin, when produced by the project.
+
+          Note: This package contains compiled outputs only. Install the VST3 bundle
+          in your host's VST3 directory and rescan plugins. The standalone app can
+          be run directly from its folder.
+          '@ | Set-Content (Join-Path $stage 'README-INSTALL.txt')
+
+          if (-not (Get-ChildItem $stage -Recurse -File)) {
+            throw 'The build produced no files to package.'
+          }
+
+      - name: Create release ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path 'release-package/*' -DestinationPath 'DsampleLibrary-Windows-Release.zip' -Force
+
+      - name: Upload Windows release ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DsampleLibrary-Windows-Release
+          path: DsampleLibrary-Windows-Release.zip
+          if-no-files-found: error
+          retention-days: 30
