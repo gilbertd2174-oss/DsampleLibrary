@@ -11,7 +11,13 @@ Independent Windows sampler project designed to produce both:
 - Waveform preview.
 - Basic volume and pitch playback controls.
 - Send destination selector: Wave, Studio, DJ, Grain, Drums and Pads.
-- WAV export for the selected slot.
+- WAV export for the selected slot (at the sample's own rate).
+- **Grain – generative ambient engine** (up to 96 overlapping grains):
+  - Density, Size, Position, Spray, Pitch Spread, Shimmer (octave-up grains), Reverse, Width, Drift (self-moving playhead), Tone.
+  - **Source: blend all slots** – every loaded slot feeds one grain cloud, scanned at the same relative position. Samples are loudness-matched on load so quiet ones sit evenly in the blend. **FOCUS** tilts the blend toward the selected slot (0 = all equal).
+  - **Freeze** holds the playhead for a static drone.
+  - **Grain Vol** – separate master volume for Grain, up to +12 dB, with soft saturation instead of hard clipping.
+  - **Render Mix** – bounces the grain blend to one stereo 24-bit/48 kHz WAV (15 s – 5 min) with fades, normalised to -1 dBFS. Choosing the Grain destination and pressing SEND SOUND does the same.
 - Plugin state stores sample file paths and selected destination.
 
 ## Build on Windows
@@ -35,7 +41,7 @@ Build outputs are under `build/DsampleLibrary_artefacts/Release/` (exact subfold
 
 ## Important implementation notes
 This is the first source-code foundation, not a finished production sampler:
-- The filter, compressor, distortion, slicing, time-stretch, granular engine, pad-bank integration and actual DAW host routing are UI/architecture placeholders and need implementation.
+- The filter, compressor, distortion, slicing, time-stretch, pad-bank integration and actual DAW host routing are UI/architecture placeholders and need implementation.
 - “Studio”, “DJ”, “Grain”, “Drums” and “Pads” are destination selections only until the Infinity Hybrid integration API is connected.
 - WAV export writes the loaded sample. The Wave destination does not yet render a live processed output bus.
 - Slot playback is intentionally simple and is a foundation for later voice management, polyphony, envelopes and sample editing.
