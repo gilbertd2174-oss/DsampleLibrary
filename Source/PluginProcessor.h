@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include "GrainEngine.h"
 #include <array>
 #include <memory>
 
@@ -37,6 +38,22 @@ public:
     void setDestination(const juce::String& value) { destination = value; }
     juce::String getDestination() const { return destination; }
     juce::String getFileName(int slot) const;
+    double getSlotSampleRate(int slot) const;
+
+    // Grain engine
+    void setSelectedSlot(int slot) { selectedSlot.store(juce::jlimit(0, 19, slot)); }
+    void setGrainParam(int id, float value);
+    float getGrainParam(int id) const;
+    void setGrainEnabled(bool on) { grainEnabled.store(on); }
+    bool isGrainEnabled() const { return grainEnabled.load(); }
+    void setGrainFreeze(bool on) { grainFreeze.store(on); }
+    bool isGrainFrozen() const { return grainFreeze.load(); }
+    void setGrainBlendAll(bool on) { grainBlendAll.store(on); }
+    bool isGrainBlendAll() const { return grainBlendAll.load(); }
+    float getGrainPlayhead() const { return grainPlayhead.load(); }
+    int getNumLoadedSlots() const;
+    // Renders the grain cloud (all slots when blend is on) to a single stereo mix, offline.
+    juce::AudioBuffer<float> renderGrainMix(double seconds, double sampleRate);
 
 private:
     struct SampleSlot
@@ -45,6 +62,7 @@ private:
         juce::String name { "Empty" };
         juce::String path;
         double sourceRate = 44100.0;
+        float levelTrim = 1.0f;
         std::atomic<double> position { -1.0 };
     };
     std::array<std::unique_ptr<SampleSlot>, 20> slots;
@@ -54,6 +72,14 @@ private:
     juce::String destination { "Wave" };
     double currentSampleRate = 44100.0;
     juce::CriticalSection slotLock;
+
+    GrainParams snapshotGrainParams() const;
+    GrainEngine::Sources makeGrainSources() const; // call with slotLock held
+    GrainEngine grainEngine;
+    std::array<std::atomic<float>, numGrainParams> grainValues;
+    std::atomic<bool> grainEnabled { false }, grainFreeze { false }, grainBlendAll { true };
+    std::atomic<int> selectedSlot { 0 };
+    std::atomic<float> grainPlayhead { 0.3f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DsampleLibraryAudioProcessor)
 };
